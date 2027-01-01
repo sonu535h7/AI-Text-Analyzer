@@ -1,33 +1,53 @@
 import os
 import requests
+import streamlit as st
 
-# 1. Get text from the user
-text = input("Enter your paragraph: ")
+st.set_page_config(page_title="AI Text Analyzer", page_icon="📝", layout="centered")
+st.title("📝 AI Text Analyzer")
+st.write("Analyze word and character counts and get an instant AI explanation.")
 
-# 2. Count words and characters
-words = len(text.split())
-characters = len(text)
+api_key = st.secrets.get("GROQ_API_KEY", os.environ.get("GROQ_API_KEY", ""))
 
-print("\nWords:", words)
-print("Characters:", characters)
+text = st.text_area("Enter your paragraph:", height=150, placeholder="Type or paste text here...")
 
-# 3. Get the Groq API key
-api_key = os.getenv("GROQ_API_KEY")
+if st.button("Analyze"):
+    if not text.strip():
+        st.warning("Please enter some text to analyze.")
+    else:
+        words = len(text.split())
+        chars = len(text)
 
-if not api_key:
-    print("Error: GROQ_API_KEY is missing!")
-else:
-    # 4. Call the AI API
-    url = "https://api.groq.com/openai/v1/chat/completions"
-    headers = {"Authorization": f"Bearer {api_key}"}
-    data = {
-        "model": "openai/gpt-oss-120b",
-        "messages": [{"role": "user", "content": "Explain in simple words: " + text}]
-    }
+        col1, col2 = st.columns(2)
+        col1.metric("Words", words)
+        col2.metric("Characters", chars)
 
-    response = requests.post(url, headers=headers, json=data)
-    answer = response.json()["choices"][0]["message"]["content"]
-
-    print("\nAI Explanation:")
-    print(answer)
-    
+        if not api_key:
+            st.error("GROQ_API_KEY is missing. Add it in Streamlit App Settings → Secrets.")
+        else:
+            with st.spinner("Generating AI explanation..."):
+                try:
+                    response = requests.post(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": "llama-3.1-8b-instant",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": f"Explain this text in simple, clear language:\n\n{text}",
+                                }
+                            ],
+                        },
+                        timeout=30,
+                    )
+                    data = response.json()
+                    if response.status_code == 200:
+                        st.subheader("AI Explanation")
+                        st.write(data["choices"][0]["message"]["content"])
+                    else:
+                        st.error(f"Groq API error: {data}")
+                except Exception as e:
+                    st.error(f"Error calling Groq API: {e}")
